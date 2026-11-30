@@ -1,8 +1,7 @@
 -- =====================================================================
 -- Basis Data Sistem Manajemen Laundry (MySQL 8.0.16+)
--- 10 tabel: CUSTOMER, STAFF, SERVICE, PROMO, ORDERS, ORDER_DETAIL, PAYMENT
---           + tabel referensi PROMO_TYPE, ORDER_STATUS, PAYMENT_METHOD
--- Catatan: CHECK constraint baru ditegakkan mulai MySQL 8.0.16.
+-- 10 tabel: CUSTOMER, STAFF, SERVICE, PROMO, ORDERS, ORDER_DETAIL, PAYMENT, PROMO_TYPE, ORDER_STATUS, PAYMENT_METHOD
+-- Note: CHECK constraint baru ditegakkan mulai MySQL 8.0.16.
 -- =====================================================================
 
 DROP DATABASE IF EXISTS laundry_db;
@@ -181,30 +180,30 @@ CREATE INDEX idx_orders_date      ON orders (order_date);
 CREATE INDEX idx_payment_date     ON payment (payment_date);
 
 -- ---------------------------------------------------------------------
--- TRIGGER: status FINISHED (kode lewat tabel ORDER_STATUS) hanya boleh jika tagihan lunas (R12)
+-- TRIGGER: hanya bisa FINISHED jika sudah sepenuhnya terbayarkan ordernya
 -- ---------------------------------------------------------------------
 DELIMITER $$
 CREATE TRIGGER trg_orders_finish_requires_paid
 BEFORE UPDATE ON orders
 FOR EACH ROW
 BEGIN
-  DECLARE v_paid DECIMAL(12,2);
-  DECLARE v_finished TINYINT UNSIGNED;
-  SELECT order_status INTO v_finished FROM order_status
+  DECLARE total_paid DECIMAL(12,2);
+  DECLARE order_status_finished_code TINYINT UNSIGNED;
+  SELECT order_status INTO order_status_finished_code FROM order_status
     WHERE order_status_info = 'FINISHED';
-  IF NEW.order_status = v_finished AND OLD.order_status <> v_finished THEN
-    SELECT COALESCE(SUM(amount_received), 0) INTO v_paid
+  IF NEW.order_status = order_status_finished_code AND OLD.order_status <> order_status_finished_code THEN
+    SELECT COALESCE(SUM(amount_received), 0) INTO total_paid
       FROM payment WHERE order_id = NEW.order_id;
-    IF v_paid < NEW.total_price THEN
+    IF total_paid < NEW.total_price THEN
       SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Order belum lunas, status tidak boleh FINISHED';
+      SET MESSAGE_TEXT = 'Order belum lunas, status tidak boleh FINISHED';
     END IF;
   END IF;
 END$$
 DELIMITER ;
 
 -- ---------------------------------------------------------------------
--- EVENT: reset poin kedaluwarsa (setiap hari)
+-- EVENT: reset poin kedaluwarsa, dicek tiap hari
 -- ---------------------------------------------------------------------
 SET GLOBAL event_scheduler = ON;
 
