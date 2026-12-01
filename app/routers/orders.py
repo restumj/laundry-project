@@ -23,7 +23,7 @@ router = APIRouter(prefix="/orders", tags=["orders"], dependencies=[Depends(requ
 # ---------------------------------------------------------------- daftar order
 PAGE_SIZE = 10
 
-
+# order_list
 @router.get("")
 def list_orders(
     request: Request,
@@ -53,8 +53,6 @@ def list_orders(
 
 
 # ---------------------------------------------------------------- form order baru
-# PENTING: route "/new" harus ditulis SEBELUM "/{order_id}".
-# Kalau terbalik, FastAPI mengira "new" adalah sebuah order_id.
 def _form_page(request, db, form, staff, error=None, status_code=200):
     services = db.scalars(
         select(Service).order_by(Service.service_name, Service.variant)
@@ -78,7 +76,7 @@ def _form_page(request, db, form, staff, error=None, status_code=200):
         request, "orders_new.html", context, status_code=status_code
     )
 
-
+# order_new
 @router.get("/new")
 def new_order_form(
     request: Request,

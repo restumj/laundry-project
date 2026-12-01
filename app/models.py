@@ -144,7 +144,7 @@ class OrderDetail(Base):
     __tablename__ = "order_detail"
 
     detail_id: Mapped[str] = mapped_column(String(10), primary_key=True)
-    order_id: Mapped[str] = mapped_column(ForeignKey("orders.order_id"))
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.order_id"), primary_key=True)
     service_id: Mapped[str] = mapped_column(ForeignKey("service.service_id"))
     qty: Mapped[Decimal] = mapped_column(Numeric(6, 2))
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
@@ -159,7 +159,7 @@ class Payment(Base):
     __tablename__ = "payment"
 
     payment_id: Mapped[str] = mapped_column(String(10), primary_key=True)
-    order_id: Mapped[str] = mapped_column(ForeignKey("orders.order_id"))
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.order_id"), primary_key=True)
     payment_date: Mapped[date] = mapped_column(Date)
     payment_method: Mapped[int] = mapped_column(
         TINYINT(unsigned=True), ForeignKey("payment_method.payment_method")
