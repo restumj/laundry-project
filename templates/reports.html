@@ -25,7 +25,6 @@
 {# ================= 1. PEMASUKAN ================= #}
 {% if tab == "pemasukan" %}
 <h2>Pemasukan per bulan</h2>
-<p class="muted"><small>Uang yang benar-benar diterima (dari pembayaran), bukan total order. Bulan tanpa pembayaran tidak ditampilkan.</small></p>
 <form method="get" action="/reports" class="filter">
   <input type="hidden" name="tab" value="pemasukan">
   <label>Periode
@@ -47,8 +46,7 @@
 
 {# ================= 2. LAYANAN ================= #}
 {% elif tab == "layanan" %}
-<h2>Layanan: paling laku sampai paling sepi</h2>
-<p class="muted"><small>Semua layanan ditampilkan, termasuk yang tidak dipesan sama sekali pada periode ini (angka 0). Kolom "Terakhir dipesan" memakai seluruh riwayat.</small></p>
+<h2>Popularitas layanan</h2>
 <form method="get" action="/reports" class="filter">
   <input type="hidden" name="tab" value="layanan">
   <label>Periode
@@ -74,7 +72,6 @@
 {# ================= 3. PELANGGAN SETIA ================= #}
 {% elif tab == "pelanggan" %}
 <h2>Pelanggan setia</h2>
-<p class="muted"><small>Diurutkan berdasarkan total belanja (nilai), bukan jumlah kedatangan. Peringkat dibatasi {{ cap }} teratas, {{ page_size }} per halaman.</small></p>
 <form method="get" action="/reports" class="filter">
   <input type="hidden" name="tab" value="pelanggan">
   <label>Periode
@@ -100,7 +97,6 @@
 {# ================= 4. BELUM PERNAH ORDER ================= #}
 {% elif tab == "belum-order" %}
 <h2>Pelanggan yang belum pernah order</h2>
-<p class="muted"><small>Untuk follow-up (misalnya promo cucian pertama). Pelanggan terbaru di atas. Pelanggan yang salah daftar bisa dihapus; yang sudah punya order tidak bisa.</small></p>
 <table>
   <thead><tr><th>ID</th><th>Nama</th><th>No. HP</th><th></th></tr></thead>
   <tbody>
@@ -124,7 +120,6 @@
 {# ================= 5. BELUM LUNAS ================= #}
 {% elif tab == "belum-lunas" %}
 <h2>Order diproses yang belum lunas</h2>
-<p class="muted"><small>Laporan piutang: semua order, tanpa batas dan tanpa filter tanggal. Order paling lama di atas.</small></p>
 <table>
   <thead><tr><th>Order</th><th>Pelanggan</th><th>Tanggal order</th><th>Estimasi</th><th>Total</th><th>Dibayar</th><th>Sisa</th></tr></thead>
   <tbody>
@@ -145,7 +140,6 @@
 {# ================= 6. STAFF ================= #}
 {% elif tab == "staff" %}
 <h2>Kinerja staff</h2>
-<p class="muted"><small>Semua staff ditampilkan, termasuk yang belum punya order pada bulan itu. Dihitung dari tanggal order.</small></p>
 <form method="get" action="/reports" class="filter">
   <input type="hidden" name="tab" value="staff">
   <label>Bulan
@@ -171,8 +165,7 @@
 
 {# ================= 7. METODE PEMBAYARAN ================= #}
 {% else %}
-<h2>Metode pembayaran (tutup kasir)</h2>
-<p class="muted"><small>Cocokkan uang tunai di laci dengan mutasi rekening/QRIS. Semua metode ditampilkan, termasuk yang 0.</small></p>
+<h2>Metode pembayaran</h2>
 <form method="get" action="/reports" class="filter">
   <input type="hidden" name="tab" value="kasir">
   <label>Periode

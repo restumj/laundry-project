@@ -268,7 +268,7 @@ def staff_stats(db: Session, month_first: date):
 
 
 # ---------------------------------------------------------------------------
-# 7. Metode pembayaran (tutup kasir)
+# 7. Metode pembayaran
 # ---------------------------------------------------------------------------
 def payment_method_usage(db: Session, start: date, end: date):
     """Uang masuk per metode pada rentang [start, end). Semua metode tampil, termasuk yang 0.
