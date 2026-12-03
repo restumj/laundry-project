@@ -2,10 +2,10 @@
 from datetime import date
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Customer
+from app.models import Customer, Order
 from app.services.ids import next_number
 from app.services.parsing import parse_name, parse_phone
 from app.services.points import first_expiry
@@ -37,3 +37,18 @@ def register_customer(
     db.add(customer)
     db.flush()
     return customer
+
+
+def delete_customer_without_orders(db: Session, cust_id: str) -> None:
+    """Hapus pelanggan yang salah daftar. Pelanggan yang sudah punya order tidak boleh dihapus
+    (database juga menolak lewat FK ON DELETE RESTRICT, ini hanya agar pesannya jelas)."""
+    customer = db.get(Customer, cust_id)
+    if customer is None:
+        raise OrderCalculationError("Pelanggan tidak ditemukan.")
+    order_count = db.scalar(select(func.count()).select_from(Order).where(Order.cust_id == cust_id))
+    if order_count:
+        raise OrderCalculationError(
+            f"{customer.cust_name} sudah punya {order_count} order, tidak bisa dihapus."
+        )
+    db.delete(customer)
+    db.flush()

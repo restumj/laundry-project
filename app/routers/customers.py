@@ -1,4 +1,5 @@
 from datetime import date
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Customer
 from app.routers.home import require_staff
-from app.services.customers import register_customer
+from app.services.customers import delete_customer_without_orders, register_customer
 from app.services.points import points_on
 from app.services.pricing import OrderCalculationError
 from app.templating import templates
@@ -92,3 +93,18 @@ def create_customer(
         raise
     # langsung lanjut buat order untuk pelanggan ini
     return RedirectResponse(f"/orders/new?cust_id={customer.cust_id}", status_code=303)
+
+
+@router.post("/{cust_id}/delete")
+def delete_customer(cust_id: str, db: Session = Depends(get_db)):
+    """Hapus pelanggan yang belum pernah order (tombol di halaman Laporan)."""
+    try:
+        delete_customer_without_orders(db, cust_id)
+        db.commit()
+    except OrderCalculationError as exc:
+        db.rollback()
+        return RedirectResponse(f"/reports?tab=belum-order&error={quote(str(exc))}", status_code=303)
+    except Exception:
+        db.rollback()
+        raise
+    return RedirectResponse("/reports?tab=belum-order", status_code=303)

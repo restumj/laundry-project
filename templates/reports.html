@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}Laporan{% endblock %}
+{% block content %}
+<h1>Laporan</h1>
+
+<style>
+  .tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: 1.5rem;
+          border-bottom: 1px solid var(--pico-muted-border-color); }
+  .tabs a { padding: .55rem 1rem; text-decoration: none; border-bottom: 3px solid transparent; }
+  .tabs a.active { font-weight: 700; border-bottom-color: var(--pico-primary); }
+  .filter { max-width: 22rem; }
+  .muted { color: var(--pico-muted-color); }
+</style>
+
+<nav class="tabs" aria-label="Jenis laporan">
+  {% for code, label in tabs %}
+  <a href="/reports?tab={{ code }}" {% if code == tab %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if error %}
+<p style="color:#c62828;"><strong>Gagal:</strong> {{ error }}</p>
+{% endif %}
+
+{# ================= 1. PEMASUKAN ================= #}
+{% if tab == "pemasukan" %}
+<h2>Pemasukan per bulan</h2>
+<p class="muted"><small>Uang yang benar-benar diterima (dari pembayaran), bukan total order. Bulan tanpa pembayaran tidak ditampilkan.</small></p>
+<form method="get" action="/reports" class="filter">
+  <input type="hidden" name="tab" value="pemasukan">
+  <label>Periode
+    <select name="tahun" onchange="this.form.submit()">
+      <option value="">12 bulan terakhir</option>
+      {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>Tahun {{ y }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit">Terapkan</button></noscript>
+</form>
+<table>
+  <thead><tr><th>Bulan</th><th>Jumlah pembayaran</th><th>Total pemasukan</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr><td>{{ "%d-%02d" | format(r.tahun, r.bulan) }}</td><td>{{ r.jumlah_pembayaran }}</td><td>{{ r.total_pemasukan | rupiah }}</td></tr>
+    {% else %}<tr><td colspan="3">Belum ada pembayaran pada periode ini.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+{# ================= 2. LAYANAN ================= #}
+{% elif tab == "layanan" %}
+<h2>Layanan: paling laku sampai paling sepi</h2>
+<p class="muted"><small>Semua layanan ditampilkan, termasuk yang tidak dipesan sama sekali pada periode ini (angka 0). Kolom "Terakhir dipesan" memakai seluruh riwayat.</small></p>
+<form method="get" action="/reports" class="filter">
+  <input type="hidden" name="tab" value="layanan">
+  <label>Periode
+    <select name="periode" onchange="this.form.submit()">
+      {% for key, label in periods.items() %}<option value="{{ key }}" {% if key == periode %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit">Terapkan</button></noscript>
+</form>
+<table>
+  <thead><tr><th>Layanan</th><th>Varian</th><th>Jumlah order</th><th>Total (kg)</th><th>Pendapatan</th><th>Terakhir dipesan</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.service_name }}</td><td>{{ r.variant }}</td>
+      <td>{{ r.jumlah_order }}</td><td>{{ r.total_kg }}</td><td>{{ r.pendapatan | rupiah }}</td>
+      <td>{{ r.terakhir_dipesan if r.terakhir_dipesan else "belum pernah" }}</td>
+    </tr>
+    {% else %}<tr><td colspan="6">Belum ada layanan.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+{# ================= 3. PELANGGAN SETIA ================= #}
+{% elif tab == "pelanggan" %}
+<h2>Pelanggan setia</h2>
+<p class="muted"><small>Diurutkan berdasarkan total belanja (nilai), bukan jumlah kedatangan. Peringkat dibatasi {{ cap }} teratas, {{ page_size }} per halaman.</small></p>
+<form method="get" action="/reports" class="filter">
+  <input type="hidden" name="tab" value="pelanggan">
+  <label>Periode
+    <select name="periode" onchange="this.form.submit()">
+      {% for key, label in periods.items() %}<option value="{{ key }}" {% if key == periode %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit">Terapkan</button></noscript>
+</form>
+<table>
+  <thead><tr><th>#</th><th>ID</th><th>Nama</th><th>Jumlah order</th><th>Total belanja</th></tr></thead>
+  <tbody>
+    {% for r in data.rows %}
+    <tr><td>{{ data.offset + loop.index }}</td><td>{{ r.cust_id }}</td><td>{{ r.cust_name }}</td><td>{{ r.jumlah_order }}</td><td>{{ r.total_belanja | rupiah }}</td></tr>
+    {% else %}<tr><td colspan="5">Belum ada order pada periode ini.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% if data.all_total > data.total %}<p class="muted"><small>Menampilkan {{ data.total }} teratas dari {{ data.all_total }} pelanggan yang order pada periode ini.</small></p>{% endif %}
+{% set page = data.page %}{% set pages = data.pages %}{% set total = data.total %}
+{% set base_url = "/reports?tab=pelanggan&periode=" ~ periode %}{% set unit = "pelanggan" %}
+{% include "_pagination.html" %}
+
+{# ================= 4. BELUM PERNAH ORDER ================= #}
+{% elif tab == "belum-order" %}
+<h2>Pelanggan yang belum pernah order</h2>
+<p class="muted"><small>Untuk follow-up (misalnya promo cucian pertama). Pelanggan terbaru di atas. Pelanggan yang salah daftar bisa dihapus; yang sudah punya order tidak bisa.</small></p>
+<table>
+  <thead><tr><th>ID</th><th>Nama</th><th>No. HP</th><th></th></tr></thead>
+  <tbody>
+    {% for c in data.rows %}
+    <tr>
+      <td>{{ c.cust_id }}</td><td>{{ c.cust_name }}</td><td>{{ c.cust_phone }}</td>
+      <td>
+        <form method="post" action="/customers/{{ c.cust_id }}/delete" style="margin:0"
+              onsubmit="return confirm('Hapus pelanggan ini?');">
+          <button type="submit" class="secondary outline" style="margin:0">Hapus</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="4">Semua pelanggan sudah pernah order.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% set page = data.page %}{% set pages = data.pages %}{% set total = data.total %}
+{% set base_url = "/reports?tab=belum-order" %}{% set unit = "pelanggan" %}
+{% include "_pagination.html" %}
+
+{# ================= 5. BELUM LUNAS ================= #}
+{% elif tab == "belum-lunas" %}
+<h2>Order diproses yang belum lunas</h2>
+<p class="muted"><small>Laporan piutang: semua order, tanpa batas dan tanpa filter tanggal. Order paling lama di atas.</small></p>
+<table>
+  <thead><tr><th>Order</th><th>Pelanggan</th><th>Tanggal order</th><th>Estimasi</th><th>Total</th><th>Dibayar</th><th>Sisa</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><a href="/orders/{{ r.order_id }}/pay">{{ r.order_id }}</a></td>
+      <td>{{ r.cust_name }}</td>
+      <td>{{ r.order_date }}</td>
+      <td>{{ r.order_estimation_date }}{% if r.order_estimation_date < today %} <mark>terlambat</mark>{% endif %}</td>
+      <td>{{ r.total_price | rupiah }}</td>
+      <td>{{ r.sudah_dibayar | rupiah }}</td>
+      <td>{{ r.sisa_tagihan | rupiah }}</td>
+    </tr>
+    {% else %}<tr><td colspan="7">Tidak ada tagihan tertunggak.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+{# ================= 6. STAFF ================= #}
+{% elif tab == "staff" %}
+<h2>Kinerja staff</h2>
+<p class="muted"><small>Semua staff ditampilkan, termasuk yang belum punya order pada bulan itu. Dihitung dari tanggal order.</small></p>
+<form method="get" action="/reports" class="filter">
+  <input type="hidden" name="tab" value="staff">
+  <label>Bulan
+    <input type="month" name="bulan" value="{{ month_value }}" onchange="this.form.submit()">
+  </label>
+  <noscript><button type="submit">Terapkan</button></noscript>
+</form>
+<table>
+  <thead><tr><th>Staff</th><th>Jumlah order</th><th>Total nilai</th><th>Rata-rata</th><th>Terkecil</th><th>Terbesar</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.staff_name }}</td><td>{{ r.jumlah_order }}</td>
+      {% if r.jumlah_order %}
+      <td>{{ r.total_nilai | rupiah }}</td><td>{{ r.rata_rata | rupiah }}</td><td>{{ r.terkecil | rupiah }}</td><td>{{ r.terbesar | rupiah }}</td>
+      {% else %}
+      <td>-</td><td>-</td><td>-</td><td>-</td>
+      {% endif %}
+    </tr>
+    {% else %}<tr><td colspan="6">Belum ada staff.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+{# ================= 7. METODE PEMBAYARAN ================= #}
+{% else %}
+<h2>Metode pembayaran (tutup kasir)</h2>
+<p class="muted"><small>Cocokkan uang tunai di laci dengan mutasi rekening/QRIS. Semua metode ditampilkan, termasuk yang 0.</small></p>
+<form method="get" action="/reports" class="filter">
+  <input type="hidden" name="tab" value="kasir">
+  <label>Periode
+    <select name="periode" onchange="this.form.submit()">
+      {% for key, label in periods.items() %}<option value="{{ key }}" {% if key == periode %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit">Terapkan</button></noscript>
+</form>
+<table>
+  <thead><tr><th>Metode</th><th>Jumlah transaksi</th><th>Total diterima</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr><td>{{ r.metode }}</td><td>{{ r.jumlah_transaksi }}</td><td>{{ r.total_diterima | rupiah }}</td></tr>
+    {% else %}<tr><td colspan="3">Belum ada metode pembayaran.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
