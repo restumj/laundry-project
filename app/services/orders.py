@@ -95,6 +95,9 @@ def quote_order(
     price = calculate_order(
         line_inputs, pickup_fee, delivery_fee, rule, points_used, balance
     )
+    # pengaman terakhir: total harus muat di kolom DECIMAL(12,2) milik tabel orders
+    if price.total_price > Decimal("9999999999"):
+        raise OrderCalculationError("Total order terlalu besar. Periksa qty dan harga layanan.")
     return Quote(customer, services, promo, line_inputs, price, balance)
 
 

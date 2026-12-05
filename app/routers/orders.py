@@ -14,7 +14,7 @@ from app.models import Customer, Order, OrderDetail, Payment, PaymentMethod, Pro
 from app.services import orders as order_service
 from app.services.payments import add_payment
 from app.services.estimation import DEFAULT_ESTIMATION_DAYS, parse_duration_days
-from app.services.parsing import parse_date, parse_decimal, parse_int, parse_lines
+from app.services.parsing import MAX_FEE, parse_date, parse_decimal, parse_int, parse_lines
 from app.services.pricing import OrderCalculationError, max_points_usable
 from app.templating import templates
 
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/orders", tags=["orders"], dependencies=[Depends(requ
 # ---------------------------------------------------------------- daftar order
 PAGE_SIZE = 10
 
-# order_list
+
 @router.get("")
 def list_orders(
     request: Request,
@@ -53,6 +53,8 @@ def list_orders(
 
 
 # ---------------------------------------------------------------- form order baru
+# PENTING: route "/new" harus ditulis SEBELUM "/{order_id}".
+# Kalau terbalik, FastAPI mengira "new" adalah sebuah order_id.
 def _form_page(request, db, form, staff, error=None, status_code=200):
     services = db.scalars(
         select(Service).order_by(Service.service_name, Service.variant)
@@ -76,7 +78,7 @@ def _form_page(request, db, form, staff, error=None, status_code=200):
         request, "orders_new.html", context, status_code=status_code
     )
 
-# order_new
+
 @router.get("/new")
 def new_order_form(
     request: Request,
@@ -126,8 +128,8 @@ def preview_order(
             cust_id=cust_id or None,
             lines=lines,
             promo_code=promo_code or None,
-            pickup_fee=parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0")),
-            delivery_fee=parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0")),
+            pickup_fee=parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0"), maximum=MAX_FEE),
+            delivery_fee=parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0"), maximum=MAX_FEE),
             points_used=parse_int(points_used, "Poin yang dipakai"),
             today=date.today(),
         )
@@ -184,8 +186,8 @@ def create_order(
             staff_id=staff.staff_id,
             order_estimation_date=parse_date(order_estimation_date, "Estimasi selesai"),
             promo_code=promo_code or None,
-            pickup_fee=parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0")),
-            delivery_fee=parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0")),
+            pickup_fee=parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0"), maximum=MAX_FEE),
+            delivery_fee=parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0"), maximum=MAX_FEE),
             points_used=parse_int(points_used, "Poin yang dipakai"),
             consument_notes=consument_notes.strip() or None,
             lines=parse_lines(service_id, qty, notes),
@@ -275,8 +277,8 @@ def update_fees_route(
         order_service.update_order_fees(
             db,
             order,
-            parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0")),
-            parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0")),
+            parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0"), maximum=MAX_FEE),
+            parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0"), maximum=MAX_FEE),
         )
         db.commit()
     except OrderCalculationError as exc:
