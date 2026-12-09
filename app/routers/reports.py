@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.routers.home import require_staff
 from app.services import reports
-from app.services.points import add_months
+from app.services.dates import add_months
 from app.templating import templates
 
 router = APIRouter(prefix="/reports", tags=["reports"], dependencies=[Depends(require_staff)])
@@ -38,7 +38,7 @@ def _parse_year(text: str):
 
 
 def _parse_month(text: str, fallback: date) -> date:
-    """'2026-11' -> 2026-11-01. Isi yang tidak valid memakai bulan berjalan."""
+    """'2026-11' -> 2026-11-01."""
     try:
         year, month = text.split("-")
         return date(int(year), int(month), 1)
@@ -57,7 +57,6 @@ def reports_page(
     error: str = "",
     db: Session = Depends(get_db),
 ):
-    """Halaman laporan bertab. Semua angka dihitung di MySQL (lihat services/reports.py)."""
     today = date.today()
     tab = tab if tab in TAB_CODES else "pemasukan"
     ctx = {"today": today, "error": error, "tab": tab, "tabs": TABS, "page_no": page}
@@ -94,7 +93,7 @@ def reports_page(
             month_value=month_first.strftime("%Y-%m"),
             rows=reports.staff_stats(db, month_first),
         )
-    else:  # kasir
+    else:  # kasir  
         periode = _choice(periode, CASH_PERIODS, "hari")
         if periode == "hari":
             start, end = today, today + timedelta(days=1)

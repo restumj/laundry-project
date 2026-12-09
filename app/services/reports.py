@@ -1,9 +1,4 @@
-"""Query analitis untuk halaman Laporan (7 laporan, tiap laporan satu tab).
-
-Semua penghitungan (SUM, AVG, COUNT, GROUP BY, HAVING, JOIN) dilakukan oleh MySQL,
-bukan oleh Python: Python hanya menyusun query lewat SQLAlchemy lalu menampilkan hasilnya.
-Versi SQL murninya ada di sql/queries_analitik.sql (nomor laporan sama).
-
+"""
 Aturan tiap laporan:
   1. Pemasukan   : 12 bulan terakhir (default) atau satu tahun tertentu.
   2. Layanan     : SEMUA layanan (termasuk yang 0 order), filter periode. Gabungan "terlaris" + "pernah dipesan".
@@ -31,14 +26,14 @@ from app.models import (
     Service,
     Staff,
 )
-from app.services.points import add_months
+from app.services.dates import add_months
 
 LOYAL_PAGE_SIZE = 10      # baris per halaman pada laporan pelanggan setia
 LOYAL_CAP = 20            # hanya 20 pelanggan teratas yang masuk peringkat
 NO_ORDER_PAGE_SIZE = 20   # baris per halaman pada laporan belum pernah order
 
 
-@dataclass
+@dataclass  
 class Page:
     """Satu halaman hasil. `total` = jumlah baris yang bisa dipaginasi, `all_total` = jumlah sebelum dibatasi."""
     rows: list
@@ -46,7 +41,7 @@ class Page:
     page: int
     pages: int
     offset: int
-    all_total: int = field(default=0)
+    all_total: int = 0
 
 
 def _page_params(total: int, page: int, size: int) -> tuple[int, int, int]:
@@ -65,7 +60,6 @@ def month_start(day: date, back: int = 0) -> date:
 # 1. Pemasukan per bulan
 # ---------------------------------------------------------------------------
 def revenue_years(db: Session) -> list[int]:
-    """Daftar tahun yang punya pembayaran, untuk pilihan filter. SELECT DISTINCT."""
     year = func.year(Payment.payment_date).label("tahun")
     return list(db.scalars(select(year).distinct().order_by(year.desc())).all())
 
@@ -86,7 +80,7 @@ def revenue_per_month(db: Session, today: date, year: Optional[int] = None):
             func.count().label("jumlah_pembayaran"),
             func.sum(Payment.amount_received).label("total_pemasukan"),
         )
-        .where(Payment.payment_date >= start, Payment.payment_date < end)   # rentang -> bisa pakai idx_payment_date
+        .where(Payment.payment_date >= start, Payment.payment_date < end)
         .group_by(year_col, month_col)
         .order_by(year_col.desc(), month_col.desc())
     )

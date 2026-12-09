@@ -11,19 +11,15 @@ router = APIRouter(tags=["home"])
 
 STAFF_COOKIE = "staff_id"
 
-
-def current_staff_id(request: Request, db: Session):
-    """ID staff yang sedang bertugas (dari cookie), atau None jika belum dipilih/tidak valid."""
+def current_staff_id(request: Request, db: Session) -> str | None:
     staff_id = request.cookies.get(STAFF_COOKIE)
     if staff_id and db.get(Staff, staff_id) is not None:
-        return staff_id
+        return staff_id 
     return None
 
 
 def require_staff(request: Request, db: Session = Depends(get_db)) -> Staff:
-    """Dependency: semua halaman kerja wajib punya staff bertugas.
-    Jika belum memilih, pengguna dialihkan (303) ke Beranda."""
-    staff_id = request.cookies.get(STAFF_COOKIE)
+    staff_id = current_staff_id(request, db)
     staff = db.get(Staff, staff_id) if staff_id else None
     if staff is None:
         raise HTTPException(status_code=303, headers={"Location": "/"})
@@ -36,7 +32,7 @@ def home(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(
         request,
         "home.html",
-        {"staff_list": staff_list, "current": current_staff_id(request, db)},
+        {"staff_list": staff_list, "current_staff": current_staff_id(request, db)},
     )
 
 

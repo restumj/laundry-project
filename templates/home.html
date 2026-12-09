@@ -10,7 +10,7 @@
       <select name="staff_id" required>
         <option value="">-- pilih --</option>
         {% for s in staff_list %}
-        <option value="{{ s.staff_id }}" {% if current == s.staff_id %}selected{% endif %}>{{ s.staff_name }}</option>
+        <option value="{{ s.staff_id }}" {% if current_staff   == s.staff_id %}selected{% endif %}>{{ s.staff_name }}</option>
         {% endfor %}
       </select>
     </label>

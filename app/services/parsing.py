@@ -1,8 +1,3 @@
-"""Mengubah isian form (teks) menjadi angka yang aman dipakai.
-
-Form HTML selalu mengirim teks. Fungsi di sini murni (tanpa database),
-jadi mudah diuji.
-"""
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Optional
@@ -37,7 +32,7 @@ def parse_decimal(text: str, label: str, default: Optional[Decimal] = None,
 
 
 def parse_date(text: str, label: str) -> Optional[date]:
-    """Teks 'YYYY-MM-DD' -> date. Teks kosong -> None (dihitung otomatis)."""
+    """Teks 'YYYY-MM-DD' -> date. Teks kosong -> None."""
     text = (text or "").strip()
     if text == "":
         return None
@@ -59,16 +54,11 @@ def parse_int(text: str, label: str, default: int = 0, maximum: int = MAX_POINTS
 
 
 def parse_lines(service_ids: list[str], qtys: list[str], notes: list[str]):
-    """Gabungkan kolom-kolom form menjadi baris layanan.
-
-    Baris yang layanan dan qty-nya sama-sama kosong diabaikan.
-    Hasil: list of (service_id, qty Decimal, catatan atau None)
-    """
     result = []
     for i, service_id in enumerate(service_ids):
-        qty_text = qtys[i] if i < len(qtys) else ""
-        note = (notes[i] if i < len(notes) else "").strip()
         service_id = (service_id or "").strip()
+        qty_text = qtys[i]
+        note = notes[i].strip()
         if service_id == "" and (qty_text or "").strip() == "":
             continue
         if service_id == "":
@@ -83,7 +73,7 @@ def parse_lines(service_ids: list[str], qtys: list[str], notes: list[str]):
 
 
 def parse_name(text: str) -> str:
-    name = " ".join((text or "").split())      # rapikan spasi berlebih
+    name = " ".join((text or "").split())
     if len(name) < 2:
         raise OrderCalculationError("Nama pelanggan minimal 2 huruf.")
     if len(name) > 100:
@@ -91,8 +81,7 @@ def parse_name(text: str) -> str:
     return name
 
 
-def parse_phone(text: str) -> str:
-    """Terima '0812-3456 789' atau '+62 812...' -> '08123456789' / '+62812...'."""
+def parse_phone(text: str) -> str:  
     raw = (text or "").strip()
     plus = raw.startswith("+")
     digits = "".join(ch for ch in raw if ch.isdigit())

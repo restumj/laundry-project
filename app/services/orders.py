@@ -15,18 +15,16 @@ from app.models import Customer, Order, OrderDetail, Promo, Service, Staff
 from app.services.estimation import estimate_date
 from app.services.ids import next_number
 from app.services.payments import add_payment
-from app.services.points import points_on, roll_expiry
 from app.services.pricing import (
     LineInput,
     OrderCalculationError,
     PromoRule,
     calculate_order,
     PriceBreakdown,
-    line_subtotal,
-    recalc_with_fees,
+    line_subtotal
 )
 
-STATUS_PROCESS = 1          # kode di tabel order_status
+STATUS_PROCESS = 1          
 STATUS_FINISHED = 2
 
 
@@ -38,7 +36,7 @@ class Quote:
     promo: Optional[Promo]
     line_inputs: list
     price: PriceBreakdown
-    balance: int          # saldo poin yang masih berlaku hari ini
+    balance: int
 
 
 def quote_order(
@@ -49,11 +47,8 @@ def quote_order(
     promo_code: Optional[str],
     pickup_fee: Decimal,
     delivery_fee: Decimal,
-    points_used: int,
-    today: date,
+    points_used: int
 ) -> Quote:
-    """Satu-satunya tempat menghitung harga. Dipakai oleh pratinjau DAN penyimpanan,
-    jadi angka yang dilihat staff pasti sama dengan yang tersimpan."""
     customer = db.get(Customer, cust_id) if cust_id else None
     if cust_id and customer is None:
         raise OrderCalculationError("Pilih pelanggan dari hasil pencarian.")
@@ -83,11 +78,7 @@ def quote_order(
             is_active=promo.is_active,
         )
 
-    balance = (
-        points_on(customer.cust_point, customer.cust_point_expired_date, today)
-        if customer
-        else 0
-    )
+    balance = customer.cust_point
     line_inputs = [
         LineInput(qty=qty, unit_price=services[service_id].price)
         for service_id, qty, _ in lines
@@ -95,7 +86,6 @@ def quote_order(
     price = calculate_order(
         line_inputs, pickup_fee, delivery_fee, rule, points_used, balance
     )
-    # pengaman terakhir: total harus muat di kolom DECIMAL(12,2) milik tabel orders
     if price.total_price > Decimal("9999999999"):
         raise OrderCalculationError("Total order terlalu besar. Periksa qty dan harga layanan.")
     return Quote(customer, services, promo, line_inputs, price, balance)
@@ -113,10 +103,9 @@ def create_order(
     points_used: int,
     consument_notes: Optional[str],
     lines: list[tuple[str, Decimal, Optional[str]]],
-    initial_payment: Optional[tuple[int, Optional[Decimal]]] = None,
-    today: Optional[date] = None,
+    initial_payment: Optional[tuple[int, Optional[Decimal]]] = None
 ) -> Order:
-    today = today or date.today()
+    today = date.today()
 
     if not cust_id:
         raise OrderCalculationError("Pilih pelanggan dari hasil pencarian.")
@@ -126,7 +115,7 @@ def create_order(
     q = quote_order(
         db, cust_id=cust_id, lines=lines, promo_code=promo_code,
         pickup_fee=pickup_fee, delivery_fee=delivery_fee,
-        points_used=points_used, today=today,
+        points_used=points_used,
     )
     customer, services, promo, line_inputs, price = (
         q.customer, q.services, q.promo, q.line_inputs, q.price
@@ -140,7 +129,6 @@ def create_order(
     if order_estimation_date < today:
         raise OrderCalculationError("Estimasi selesai tidak boleh sebelum tanggal order.")
 
-    # --- susun objek ORM (belum disimpan ke database)
     order_number = next_number(db, Order.order_id, "O")
 
     order = Order(
@@ -162,7 +150,7 @@ def create_order(
     for i, ((service_id, qty, note), line) in enumerate(zip(lines, line_inputs)):
         order.details.append(
             OrderDetail(
-                detail_id=f"D-{i + 1}",   # PK gabungan (order_id, detail_id): nomor dihitung per order
+                detail_id=f"D-{i + 1}",
                 service_id=service_id,
                 qty=qty,
                 unit_price=line.unit_price,
@@ -171,66 +159,29 @@ def create_order(
             )
         )
 
-    # --- saldo poin pelanggan ikut diperbarui dalam transaksi yang sama
-    # Poin yang hangus sudah tidak ikut (q.balance = 0 jika periode lama lewat).
-    # Tanggal kedaluwarsa TIDAK diperpanjang karena order; ia hanya maju per periode
-    # (3 bulan sejak daftar) jika periode lama sudah lewat.
+    # --- saldo poin pelanggan ikut diperbarui dalam transaksi yang sama.
     customer.cust_point = q.balance - price.points_used + price.points_earned
-    if (
-        customer.cust_point_expired_date is not None
-        and customer.cust_point_expired_date < today
-    ):
-        customer.cust_point_expired_date = roll_expiry(customer.cust_point_expired_date, today)
 
     db.add(order)
-    db.flush()   # kirim INSERT sekarang supaya error database muncul di sini
+    db.flush()
 
-    # --- pembayaran awal (opsional) memakai fungsi yang sama dengan cicilan berikutnya
     if initial_payment is not None:
         method, amount = initial_payment
-        if amount is None:                      # "bayar lunas"
+        if amount is None:                      
             amount = order.total_price
-        if amount > 0:                          # total 0 (lunas oleh poin) -> tidak ada pembayaran
+        if amount > 0:                          
             add_payment(db, order, method, amount, today)
     return order
 
 
 def finish_order(db: Session, order: Order) -> None:
-    """Ubah status PROCESS -> FINISHED, hanya jika tagihan sudah lunas (aturan R12).
-    Trigger di MySQL menjaga aturan yang sama sebagai pengaman terakhir."""
     if order.order_status == STATUS_FINISHED:
         raise OrderCalculationError("Order ini sudah selesai.")
     if order.balance_due > 0:
         raise OrderCalculationError(
             "Order belum lunas (sisa Rp"
             + f"{int(order.balance_due):,}".replace(",", ".")
-            + "). Catat pembayaran dulu."
+            + ")."
         )
     order.order_status = STATUS_FINISHED
-    db.flush()
-
-
-def update_order_fees(
-    db: Session, order: Order, pickup_fee: Decimal, delivery_fee: Decimal
-) -> None:
-    """Ubah ongkos jemput/antar order yang masih PROCESS.
-    Total, poin yang didapat, dan saldo poin pelanggan ikut disesuaikan (satu transaksi)."""
-    if order.order_status != STATUS_PROCESS:
-        raise OrderCalculationError("Order sudah selesai, ongkos tidak bisa diubah.")
-    subtotal = sum((d.sub_price for d in order.details), Decimal("0"))
-    new = recalc_with_fees(
-        subtotal, order.promo_discount_applied, pickup_fee, delivery_fee, order.points_used
-    )
-    if new.total_price < order.total_paid:
-        raise OrderCalculationError(
-            "Total baru lebih kecil dari yang sudah dibayar. Ongkos tidak bisa diturunkan sejauh itu."
-        )
-    delta = new.points_earned - order.points_earned
-    customer = order.customer
-    customer.cust_point = max(0, customer.cust_point + delta)
-
-    order.pickup_fee = pickup_fee
-    order.delivery_fee = delivery_fee
-    order.total_price = new.total_price
-    order.points_earned = new.points_earned
     db.flush()

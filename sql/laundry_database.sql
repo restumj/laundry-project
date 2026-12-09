@@ -58,7 +58,8 @@ CREATE TABLE staff (
   staff_id VARCHAR(10) NOT NULL,
   staff_name VARCHAR(100) NOT NULL,
   staff_phone VARCHAR(20) NOT NULL,
-  CONSTRAINT pk_staff PRIMARY KEY (staff_id)
+  CONSTRAINT pk_staff PRIMARY KEY (staff_id),
+  CONSTRAINT uq_staff_phone UNIQUE (staff_phone)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------

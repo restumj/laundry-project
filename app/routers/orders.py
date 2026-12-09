@@ -20,25 +20,20 @@ from app.templating import templates
 
 router = APIRouter(prefix="/orders", tags=["orders"], dependencies=[Depends(require_staff)])
 
-# ---------------------------------------------------------------- daftar order
+
 PAGE_SIZE = 10
 
-
+# ---------------------------------------------------------------- order list
 @router.get("")
-def list_orders(
-    request: Request,
-    page: int = Query(1, ge=1),
-    db: Session = Depends(get_db),
-):
+def list_orders(request: Request, page: int = Query(1, ge=1), db: Session = Depends(get_db)):
     total = db.scalar(select(func.count()).select_from(Order)) or 0
     pages = max(1, math.ceil(total / PAGE_SIZE))
-    page = min(page, pages)          # halaman di luar batas -> halaman terakhir
+    page = min(page, pages)
     stmt = (
         select(Order)
         .options(
             joinedload(Order.customer),
-            joinedload(Order.status),
-            selectinload(Order.payments),
+            joinedload(Order.status)
         )
         .order_by(Order.order_date.desc(), Order.order_id.desc())
         .limit(PAGE_SIZE)
@@ -53,8 +48,6 @@ def list_orders(
 
 
 # ---------------------------------------------------------------- form order baru
-# PENTING: route "/new" harus ditulis SEBELUM "/{order_id}".
-# Kalau terbalik, FastAPI mengira "new" adalah sebuah order_id.
 def _form_page(request, db, form, staff, error=None, status_code=200):
     services = db.scalars(
         select(Service).order_by(Service.service_name, Service.variant)
@@ -65,7 +58,6 @@ def _form_page(request, db, form, staff, error=None, status_code=200):
         "today": date.today().isoformat(),
         "default_days": DEFAULT_ESTIMATION_DAYS,
         "staff": staff,
-        # days = lama pengerjaan hasil baca teks variant (None jika tidak terbaca)
         "services": [{"sv": s, "days": parse_duration_days(s.variant)} for s in services],
         "promos": db.scalars(
             select(Promo).where(Promo.is_active.is_(True)).order_by(Promo.promo_code)
@@ -80,13 +72,8 @@ def _form_page(request, db, form, staff, error=None, status_code=200):
 
 
 @router.get("/new")
-def new_order_form(
-    request: Request,
-    cust_id: str = "",
-    db: Session = Depends(get_db),
-    staff: Staff = Depends(require_staff),
-):
-    customer = db.get(Customer, cust_id) if cust_id else None   # mis. setelah daftar pelanggan baru
+def new_order_form(request: Request, cust_id: str = "", db: Session = Depends(get_db), staff: Staff = Depends(require_staff)):
+    customer = db.get(Customer, cust_id) if cust_id else None
     form = {
         "cust_id": customer.cust_id if customer else "",
         "cust_label": f"{customer.cust_id} - {customer.cust_name}" if customer else "",
@@ -130,8 +117,7 @@ def preview_order(
             promo_code=promo_code or None,
             pickup_fee=parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0"), maximum=MAX_FEE),
             delivery_fee=parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0"), maximum=MAX_FEE),
-            points_used=parse_int(points_used, "Poin yang dipakai"),
-            today=date.today(),
+            points_used=parse_int(points_used, "Poin yang dipakai")
         )
     except OrderCalculationError as exc:
         return {"ok": False, "error": str(exc)}
@@ -224,7 +210,6 @@ def create_order(
         db.rollback()
         raise
 
-    # 303 = "setelah POST, buka halaman ini dengan GET" (mencegah submit ganda saat refresh)
     return RedirectResponse(f"/orders/{order.order_id}", status_code=303)
 
 
@@ -240,7 +225,7 @@ def _load_order_for_payment(db: Session, order_id: str) -> Order:
             selectinload(Order.payments).joinedload(Payment.method),
         )
     )
-    order = db.scalars(stmt).first()
+    order = db.scalar(stmt)
     if order is None:
         raise HTTPException(status_code=404, detail="Order tidak ditemukan")
     return order
@@ -262,37 +247,6 @@ def _payment_page(request, db, order, form, error=None, status_code=200):
 def payment_form(order_id: str, request: Request, db: Session = Depends(get_db)):
     order = _load_order_for_payment(db, order_id)
     return _payment_page(request, db, order, {"method": "", "amount": "", "settle": False})
-
-
-@router.post("/{order_id}/fees")
-def update_fees_route(
-    order_id: str,
-    request: Request,
-    db: Session = Depends(get_db),
-    pickup_fee: str = Form("0"),
-    delivery_fee: str = Form("0"),
-):
-    order = _load_order_for_payment(db, order_id)
-    try:
-        order_service.update_order_fees(
-            db,
-            order,
-            parse_decimal(pickup_fee, "Ongkos jemput", default=Decimal("0"), maximum=MAX_FEE),
-            parse_decimal(delivery_fee, "Ongkos antar", default=Decimal("0"), maximum=MAX_FEE),
-        )
-        db.commit()
-    except OrderCalculationError as exc:
-        db.rollback()
-        order = _load_order_for_payment(db, order_id)
-        return _payment_page(
-            request, db, order,
-            {"method": "", "amount": "", "pickup_fee": pickup_fee, "delivery_fee": delivery_fee},
-            error=str(exc), status_code=400,
-        )
-    except Exception:
-        db.rollback()
-        raise
-    return RedirectResponse(f"/orders/{order_id}/pay", status_code=303)
 
 
 @router.post("/{order_id}/finish")
@@ -337,7 +291,7 @@ def add_order_payment(
         db.commit()
     except OrderCalculationError as exc:
         db.rollback()
-        order = _load_order_for_payment(db, order_id)   # muat ulang: keadaan bersih setelah rollback
+        order = _load_order_for_payment(db, order_id)
         return _payment_page(
             request, db, order, {"method": method, "amount": amount, "settle": bool(settle)},
             error=str(exc), status_code=400,
@@ -348,7 +302,7 @@ def add_order_payment(
     return RedirectResponse(f"/orders/{order_id}", status_code=303)
 
 
-# ---------------------------------------------------------------- detail order
+# ---------------------------------------------------------------- order detail
 @router.get("/{order_id}")
 def order_detail(order_id: str, request: Request, db: Session = Depends(get_db)):
     stmt = (
@@ -363,7 +317,7 @@ def order_detail(order_id: str, request: Request, db: Session = Depends(get_db))
             selectinload(Order.payments).joinedload(Payment.method),
         )
     )
-    order = db.scalars(stmt).first()
+    order = db.scalar(stmt)
     if order is None:
         raise HTTPException(status_code=404, detail="Order tidak ditemukan")
     return templates.TemplateResponse(request, "order_detail.html", {"order": order})

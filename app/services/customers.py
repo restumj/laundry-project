@@ -1,4 +1,3 @@
-"""Pendaftaran pelanggan baru."""
 from datetime import date
 from typing import Optional
 
@@ -8,22 +7,20 @@ from sqlalchemy.orm import Session
 from app.models import Customer, Order
 from app.services.ids import next_number
 from app.services.parsing import parse_name, parse_phone
-from app.services.points import first_expiry
+from app.services.dates import add_months
 from app.services.pricing import OrderCalculationError
 
 
-def register_customer(
-    db: Session, name: str, phone: str, today: Optional[date] = None
-) -> Customer:
-    """Daftarkan pelanggan. Nomor yang sudah terdaftar ditolak (cek dulu sebelum buat)."""
-    today = today or date.today()
+def register_customer(db: Session, name: str, phone: str) -> Customer:
+    today = date.today()
     name = parse_name(name)
     phone = parse_phone(phone)
 
-    existing = db.scalars(select(Customer).where(Customer.cust_phone == phone)).first()
-    if existing is not None:
+    # cek udh apa atau blum
+    existing = db.scalar(select(Customer).where(Customer.cust_phone == phone))
+    if existing is not None:    
         raise OrderCalculationError(
-            f"Nomor {phone} sudah terdaftar atas nama {existing.cust_name} ({existing.cust_id})."
+            f"Nomor {phone} sudah terdaftar atas nama {existing.cust_name} (ID: {existing.cust_id})."
         )
 
     customer = Customer(
@@ -31,8 +28,7 @@ def register_customer(
         cust_name=name,
         cust_phone=phone,
         cust_point=0,
-        # periode poin pertama: tanggal daftar + 3 bulan (lalu berulang, lihat points.py)
-        cust_point_expired_date=first_expiry(today),
+        cust_point_expired_date=add_months(today, 3),
     )
     db.add(customer)
     db.flush()

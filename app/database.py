@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker
 
-load_dotenv()  # baca file .env dan masukkan isinya ke environment
+load_dotenv() 
 
 DATABASE_URL = URL.create(
     drivername="mysql+pymysql",
@@ -17,7 +17,6 @@ DATABASE_URL = URL.create(
     query={"charset": "utf8mb4"},
 )
 
-# engine = "jembatan" ke database; dibuat sekali lalu dipakai bersama
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 
 SessionLocal = sessionmaker(bind=engine)
@@ -25,6 +24,6 @@ SessionLocal = sessionmaker(bind=engine)
 def get_db():
     db = SessionLocal()
     try:
-        yield db      # Session dipinjamkan ke route
+        yield db      
     finally:
-        db.close()    # selalu ditutup, walau route error
+        db.close()    

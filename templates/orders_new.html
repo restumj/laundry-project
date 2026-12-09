@@ -37,8 +37,7 @@
   <!-- ===== Pelanggan: ketik untuk mencari ===== -->
   <div style="position: relative;">
     <label>Pelanggan (ketik nama, nomor HP, atau ID)
-      <input type="search" id="cust-search" autocomplete="off"
-             placeholder="mis. stu" value="{{ form.cust_label }}">
+      <input type="search" id="cust-search" placeholder="mis. Restu" value="{{ form.cust_label }}">
     </label>
     <input type="hidden" name="cust_id" id="cust-id" value="{{ form.cust_id }}">
     <!-- dropdown hasil: tinggi maksimal 240px, lebih dari itu muncul scroll -->
@@ -92,7 +91,7 @@
 
   <label>Catatan pelanggan (opsional)
     <input type="text" name="consument_notes" value="{{ form.consument_notes }}">
-  </label>
+  </label>  
 
   <!-- ===== Ringkasan harga (dihitung server setiap ada perubahan) ===== -->
   <article id="summary">
@@ -127,7 +126,7 @@
       </label>
     </div>
     <label><input type="checkbox" name="pay_full" value="1" {% if form.pay_full %}checked{% endif %}>
-      Bayar lunas sekarang (jumlah = total tagihan, abaikan kolom jumlah)</label>
+      Bayar lunas sekarang</label>
     <small>Sisa tagihan bisa dicicil kapan saja dari halaman order.</small>
   </fieldset>
 

@@ -37,9 +37,7 @@ class OrderStatus(Base):
 class PaymentMethod(Base):
     __tablename__ = "payment_method"
 
-    payment_method: Mapped[int] = mapped_column(
-        TINYINT(unsigned=True), primary_key=True, autoincrement=False
-    )
+    payment_method: Mapped[int] = mapped_column(TINYINT(unsigned=True), primary_key=True, autoincrement=False)
     payment_method_info: Mapped[str] = mapped_column(String(100), unique=True)
 
     payments: Mapped[list["Payment"]] = relationship(back_populates="method")
@@ -56,12 +54,6 @@ class Customer(Base):
     cust_point_expired_date: Mapped[Optional[date]] = mapped_column(Date)
 
     orders: Mapped[list["Order"]] = relationship(back_populates="customer")
-
-    def points_on(self, day: date) -> int:
-        """Saldo poin yang masih berlaku pada tanggal tertentu."""
-        if self.cust_point_expired_date is not None and self.cust_point_expired_date < day:
-            return 0
-        return self.cust_point
 
 
 class Staff(Base):
